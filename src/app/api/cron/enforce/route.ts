@@ -56,6 +56,33 @@ async function ownerEmail(service: ReturnType<typeof createServiceClient>, tenan
   return data?.[0]?.email ?? null
 }
 
+// Bloque con los datos reales de transferencia (CBU/alias/WhatsApp, editables
+// en /superadmin/pagos) para pegar en TODOS los mails que pueden terminar en
+// un pago de suscripción — antes solo el aviso final de pago manual los
+// llevaba y los clientes terminaban escribiendo a info@ para pedirlos
+// (Candy by mate, 30/11/2026). Si no hay datos cargados o la lectura falla,
+// devuelve solo el contacto de reserva.
+async function bloqueDatosPago(service: ReturnType<typeof createServiceClient>): Promise<string> {
+  const settings = await getPlatformPaymentSettings(service)
+  const contacto = settings.contactEmail || CONTACTO_EMAIL
+  const tieneDatos = settings.manualTransferEnabled && (settings.transferCbu || settings.transferAlias)
+  const datosHtml = tieneDatos
+    ? `
+      <div style="background:#f9fafb;border-radius:8px;padding:14px 18px;margin:16px 0;">
+        <p style="margin:0 0 6px;"><strong>Datos para transferir</strong></p>
+        ${settings.transferCbu ? `<p style="margin:0 0 4px;"><strong>CBU:</strong> ${settings.transferCbu}</p>` : ''}
+        ${settings.transferAlias ? `<p style="margin:0;"><strong>Alias:</strong> ${settings.transferAlias}</p>` : ''}
+      </div>`
+    : ''
+  const whatsappHtml = settings.whatsappNumber
+    ? `<p>WhatsApp: <a href="https://wa.me/${settings.whatsappNumber.replace(/\D/g, '')}">+${settings.whatsappNumber}</a></p>`
+    : ''
+  return `${datosHtml}
+    <p>Elegí tu plan y el monto exacto desde <a href="${GOUNURI_PLAN_URL}">gounuri.com/perfil/plan</a>
+    y mandanos el comprobante a <a href="mailto:${contacto}">${contacto}</a> para activarlo.</p>
+    ${whatsappHtml}`
+}
+
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET
   if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) {
@@ -92,8 +119,8 @@ export async function GET(req: Request) {
           html: `
             <h2>Tu tienda fue suspendida</h2>
             <p>Terminó tu período de prueba y los ${TRIAL_GRACE_DAYS} días para activar tu plan.</p>
-            <p><strong>Tus datos y tu catálogo están intactos.</strong> Escribinos y la reactivamos al instante:</p>
-            <p><a href="mailto:${CONTACTO_EMAIL}">${CONTACTO_EMAIL}</a></p>
+            <p><strong>Tus datos y tu catálogo están intactos.</strong> Pagá tu plan y la reactivamos al instante:</p>
+            ${await bloqueDatosPago(service)}
           `,
         }).catch(() => {})
       }
@@ -112,9 +139,9 @@ export async function GET(req: Request) {
             <h2>Terminó tu período de prueba</h2>
             <p>Tu tienda <strong>${t.name}</strong> sigue online, pero tenés <strong>${TRIAL_GRACE_DAYS} días</strong> para activar tu plan.
             Pasado ese plazo la tienda se suspende (sin perder ningún dato).</p>
-            <p>El pago se hace por transferencia — escribinos a
-            <a href="mailto:${CONTACTO_EMAIL}">${CONTACTO_EMAIL}</a> y te pasamos los datos y el monto de tu plan
-            ${plan.nombre} ($${plan.precioARS.toLocaleString('es-AR')}/mes).</p>
+            <p>El pago se hace por transferencia. Tu plan ${plan.nombre} es de
+            $${plan.precioARS.toLocaleString('es-AR')}/mes:</p>
+            ${await bloqueDatosPago(service)}
           `,
         }).catch(() => {})
       }
@@ -156,6 +183,8 @@ export async function GET(req: Request) {
             <p>Pasaron los ${GRACE_DAYS} días de gracia y tu tienda sigue por encima de los límites del plan.</p>
             <p><strong>Tus datos están intactos.</strong> Subí de plan o liberá espacio y la tienda vuelve a estar online:</p>
             <p><a href="${PANEL}/dashboard/uso">Ver plan y uso</a></p>
+            <p>Para subir de plan por transferencia:</p>
+            ${await bloqueDatosPago(service)}
           `,
         }).catch(() => {})
       }
@@ -175,6 +204,8 @@ export async function GET(req: Request) {
             <p>Tu tienda sigue online, pero quedan <strong>${diasRestantes} días</strong> para regularizar el uso
             (liberar espacio, borrar productos o subir de plan). Pasado ese plazo la tienda se suspende.</p>
             <p><a href="${PANEL}/dashboard/uso">Ver plan y uso</a></p>
+            <p>Para subir de plan por transferencia:</p>
+            ${await bloqueDatosPago(service)}
           `,
         }).catch(() => {})
       }
@@ -212,8 +243,8 @@ export async function GET(req: Request) {
           html: `
             <h2>Tu tienda fue suspendida</h2>
             <p>Venció el plazo pagado y los ${PAID_TERM_GRACE_DAYS} días de gracia para renovarlo.</p>
-            <p><strong>Tus datos y tu catálogo están intactos.</strong> Escribinos a
-            <a href="mailto:${CONTACTO_EMAIL}">${CONTACTO_EMAIL}</a> y la reactivamos al instante.</p>
+            <p><strong>Tus datos y tu catálogo están intactos.</strong> Renová y la reactivamos al instante:</p>
+            ${await bloqueDatosPago(service)}
           `,
         }).catch(() => {})
       }
@@ -269,8 +300,8 @@ export async function GET(req: Request) {
           html: `
             <h2>Venció tu plazo pagado</h2>
             <p>Tu tienda <strong>${t.name}</strong> sigue online, pero tenés <strong>${PAID_TERM_GRACE_DAYS} días</strong> para
-            renovar. Pasado ese plazo la tienda se suspende (sin perder ningún dato). Escribinos a
-            <a href="mailto:${CONTACTO_EMAIL}">${CONTACTO_EMAIL}</a> para renovar.</p>
+            renovar. Pasado ese plazo la tienda se suspende (sin perder ningún dato).</p>
+            ${await bloqueDatosPago(service)}
           `,
         }).catch(() => {})
       }
