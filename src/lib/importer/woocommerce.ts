@@ -302,6 +302,14 @@ function priceAndCompare(row: WooRow): { precio: number; compare: number | null 
   return { precio, compare }
 }
 
+// Precio mayorista: meta del plugin "WooCommerce Wholesale Prices". Solo
+// aparece si el export se hizo con "exportar metadatos personalizados".
+const WHOLESALE_COL = 'Meta: wholesale_customer_wholesale_price'
+function wholesalePriceOf(row: WooRow): number | null {
+  const n = parseFloat((row[WHOLESALE_COL] || '').trim().replace(',', '.'))
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : null
+}
+
 // ── Stock ─────────────────────────────────────────────────────────────
 function resolveStock(row: WooRow, stockMode: StockMode, name: string, log: (msg: string, level?: 'info' | 'warn' | 'error') => void): { stock: number; active: boolean } {
   if (stockMode === 'zero') return { stock: 0, active: true }
@@ -460,7 +468,7 @@ export async function importOneProduct(ctx: ImportContext, pid: string, prod: Wo
   const linked = ctx.varsByParent.get(pid) ?? []
   let conPrecio = linked.filter(v => (v['Precio normal'] || '').trim())
   if (conPrecio.length === 0 && (prod['Precio normal'] || '').trim()) conPrecio = [prod]
-  const reales = conPrecio.filter(v => v !== prod && colorValue(v))
+  const reales = conPrecio.filter(v => v !== prod && (colorValue(v) || talleValue(v)))
   const hexByColor = new Map<string, string | null>()
   for (const [k, v] of Object.entries(hexMapFromSwatches(prod))) hexByColor.set(colorKey(k), v)
 
@@ -473,7 +481,7 @@ export async function importOneProduct(ctx: ImportContext, pid: string, prod: Wo
   }
 
   let variantsCreated = 0
-  async function crearVariante(size: string, color: string | null, sku: string | undefined, precio: number, compare: number | null, stockRow: WooRow) {
+  async function crearVariante(size: string, color: string | null, sku: string | undefined, precio: number, compare: number | null, stockRow: WooRow, mayorista: number | null) {
     if (!precio) logUnaVez(`Precio 0 o ausente en "${name}" — revisar`, 'warn')
     const { stock, active } = resolveStock(stockRow, ctx.stockMode, name, logUnaVez)
     const talleNorm = normalizeTalle(size, logUnaVez)
@@ -483,9 +491,13 @@ export async function importOneProduct(ctx: ImportContext, pid: string, prod: Wo
       sku: sku || null, stock, active,
     }).select('id').single()
     if (vErr || !vres) { log(`Variante de "${name}": ${vErr?.message}`, 'error'); return }
-    await service.from('price_rules').insert({
-      variant_id: vres.id, type: ctx.priceType, min_qty: 1, price: precio, compare_at_price: compare, active: true,
-    })
+    const rules = [{ variant_id: vres.id, type: ctx.priceType, min_qty: 1, price: precio, compare_at_price: compare, active: true }]
+    if (mayorista && ctx.priceType === 'retail') {
+      if (mayorista > precio) logUnaVez(`Precio mayorista mayor que el minorista en "${name}" — revisar`, 'warn')
+      rules.push({ variant_id: vres.id, type: 'wholesale', min_qty: 1, price: mayorista, compare_at_price: null, active: true })
+    }
+    const { error: pErr } = await service.from('price_rules').insert(rules)
+    if (pErr) log(`Precios de "${name}": ${pErr.message}`, 'error')
     variantsCreated++
   }
 
@@ -498,7 +510,7 @@ export async function importOneProduct(ctx: ImportContext, pid: string, prod: Wo
       if (vistos.has(key)) continue
       vistos.add(key)
       const { precio, compare } = priceAndCompare(v)
-      await crearVariante(size, color, v['SKU'], precio, compare, v)
+      await crearVariante(size, color, v['SKU'], precio, compare, v, wholesalePriceOf(v))
     }
   } else {
     // Atributos del padre: el de color se detecta por nombre; el de talle por
@@ -526,7 +538,7 @@ export async function importOneProduct(ctx: ImportContext, pid: string, prod: Wo
 
     for (const color of colors) {
       for (const size of talles) {
-        await crearVariante(size, color || null as any, skuFallback, precio, compare, prod)
+        await crearVariante(size, color || null as any, skuFallback, precio, compare, prod, wholesalePriceOf(conPrecio[0] ?? prod))
       }
     }
   }
