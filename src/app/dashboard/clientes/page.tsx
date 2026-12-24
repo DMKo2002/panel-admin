@@ -33,7 +33,7 @@ export default async function ClientesPage() {
     // Paginado: Supabase corta a 1000 filas por consulta
     customers = await fetchAll((from, to) => service
       .from('customers')
-      .select('id, full_name, last_name, email, phone, type, company_name, created_at, active, woo_orders_count, woo_total_spent')
+      .select('id, full_name, last_name, email, phone, type, company_name, address_street, address_city, address_province, address_zip, created_at, active, woo_orders_count, woo_total_spent')
       .eq('tenant_id', tenantId)
       .order('created_at', { ascending: false })
       .order('id')
@@ -101,6 +101,10 @@ export default async function ClientesPage() {
       phone: c.phone,
       type: c.type,
       company_name: c.company_name,
+      address_street: c.address_street,
+      address_city: c.address_city,
+      address_province: c.address_province,
+      address_zip: c.address_zip,
       created_at: c.created_at,
       orderCount: stats.orderCount,
       totalSpent: stats.totalSpent,

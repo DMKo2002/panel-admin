@@ -20,6 +20,10 @@ export interface ClienteRow {
   phone: string | null
   type: string | null
   company_name: string | null
+  address_street: string | null
+  address_city: string | null
+  address_province: string | null
+  address_zip: string | null
   created_at: string
   orderCount: number
   totalSpent: number
@@ -81,6 +85,10 @@ export default function ClientesTable({ customers }: { customers: ClienteRow[] }
         c.email,
         c.phone,
         c.company_name,
+        c.address_street,
+        c.address_city,
+        c.address_province,
+        c.address_zip,
       ].filter(Boolean).join(' ').toLowerCase()
       return haystack.includes(query)
     })
@@ -141,6 +149,7 @@ export default function ClientesTable({ customers }: { customers: ClienteRow[] }
               <th className="text-left text-xs font-medium text-zinc-400 px-4 py-3">Cliente</th>
               <th className="text-left text-xs font-medium text-zinc-400 px-4 py-3">Tipo</th>
               <th className="text-left text-xs font-medium text-zinc-400 px-4 py-3">Empresa</th>
+              <th className="text-left text-xs font-medium text-zinc-400 px-4 py-3">Dirección</th>
               <th className="text-left text-xs font-medium text-zinc-400 px-4 py-3">Pedidos</th>
               <th className="text-left text-xs font-medium text-zinc-400 px-4 py-3">Total gastado</th>
               <th className="text-left text-xs font-medium text-zinc-400 px-4 py-3">Pend. pago</th>
@@ -159,6 +168,16 @@ export default function ClientesTable({ customers }: { customers: ClienteRow[] }
                 </td>
                 <td className="px-4 py-3"><TypeBadge type={c.type ?? 'retail'} /></td>
                 <td className="px-4 py-3 text-xs text-zinc-500">{c.company_name ?? '—'}</td>
+                <td className="px-4 py-3 text-xs text-zinc-500 max-w-[220px]">
+                  {c.address_street || c.address_city ? (
+                    <>
+                      {c.address_street && <p className="text-zinc-600 truncate" title={c.address_street}>{c.address_street}</p>}
+                      <p className="text-zinc-400 truncate">
+                        {[c.address_city, c.address_province].filter(Boolean).join(', ')}{c.address_zip ? ` ${c.address_zip}` : ''}
+                      </p>
+                    </>
+                  ) : '—'}
+                </td>
                 <td className="px-4 py-3">
                   {c.orderCount > 0 ? (
                     <span className="text-sm font-semibold text-zinc-900">{c.orderCount}</span>
@@ -208,7 +227,7 @@ export default function ClientesTable({ customers }: { customers: ClienteRow[] }
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={9} className="px-4 py-12 text-center text-zinc-400 text-sm">
+                <td colSpan={10} className="px-4 py-12 text-center text-zinc-400 text-sm">
                   {customers.length === 0
                     ? 'Todavia no hay clientes registrados en la tienda'
                     : 'Ningun cliente coincide con la busqueda o el filtro aplicado'}
