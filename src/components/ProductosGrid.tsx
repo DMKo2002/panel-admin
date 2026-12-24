@@ -848,12 +848,13 @@ export default function ProductosGrid({ products, categories, ignoreStock = fals
                     {/* Selection checkbox */}
                     <button
                       onClick={() => toggleSelect(product.id)}
-                      className="absolute top-2 left-2 z-10 w-5 h-5 rounded flex items-center justify-center transition-opacity"
+                      className="absolute top-2 left-2 z-10 w-7 h-7 rounded-md bg-white/90 border border-zinc-200 shadow-sm flex items-center justify-center hover:border-zinc-400 transition-colors"
                       title="Seleccionar"
+                      aria-label={isSelected ? 'Quitar de la selección' : 'Seleccionar'}
                     >
                       {isSelected
-                        ? <CheckSquare size={16} className="text-primary-600 drop-shadow" />
-                        : <Square size={16} className="text-white drop-shadow opacity-0 group-hover:opacity-100 transition-opacity" />
+                        ? <CheckSquare size={16} className="text-primary-600" />
+                        : <Square size={16} className="text-zinc-400" />
                       }
                     </button>
                     {/* Delete button */}
