@@ -148,6 +148,9 @@ export default function ClientesTable({ customers }: { customers: ClienteRow[] }
           </div>
         </div>
 
+        {/* Separador entre filtros */}
+        <span aria-hidden className="h-5 w-px bg-zinc-900 mx-3" />
+
         <div className="flex items-center gap-2">
           <span className="text-xs text-zinc-500 font-medium uppercase tracking-wide">Historial de compra</span>
           <div className="flex gap-1">
