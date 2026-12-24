@@ -69,13 +69,23 @@ const HISTORY_OPTIONS: { value: HistoryFilter; label: string }[] = [
   { value: 'without', label: 'Sin historial de compra' },
 ]
 
+type TypeFilter = 'all' | 'retail' | 'wholesale'
+
+const TYPE_OPTIONS: { value: TypeFilter; label: string }[] = [
+  { value: 'all', label: 'Todos' },
+  { value: 'retail', label: 'Minoristas' },
+  { value: 'wholesale', label: 'Mayoristas' },
+]
+
 export default function ClientesTable({ customers }: { customers: ClienteRow[] }) {
   const [q, setQ] = useState('')
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>('all')
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
 
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase()
     return customers.filter(c => {
+      if (typeFilter !== 'all' && (c.type ?? 'retail') !== typeFilter) return false
       if (historyFilter === 'with' && !hasHistory(c)) return false
       if (historyFilter === 'without' && hasHistory(c)) return false
       if (!query) return true
@@ -92,7 +102,7 @@ export default function ClientesTable({ customers }: { customers: ClienteRow[] }
       ].filter(Boolean).join(' ').toLowerCase()
       return haystack.includes(query)
     })
-  }, [customers, q, historyFilter])
+  }, [customers, q, historyFilter, typeFilter])
 
   return (
     <div className="px-8 pb-8">
@@ -116,6 +126,26 @@ export default function ClientesTable({ customers }: { customers: ClienteRow[] }
               <X size={14} />
             </button>
           )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-zinc-500 font-medium uppercase tracking-wide">Tipo</span>
+          <div className="flex gap-1">
+            {TYPE_OPTIONS.map(opt => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setTypeFilter(opt.value)}
+                className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
+                  typeFilter === opt.value
+                    ? 'bg-zinc-900 text-white border-zinc-900'
+                    : 'border-zinc-200 text-zinc-600 hover:border-zinc-400'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
