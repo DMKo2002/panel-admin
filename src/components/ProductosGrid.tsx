@@ -537,6 +537,8 @@ export default function ProductosGrid({ products, categories, ignoreStock = fals
                 ))}
               </div>
             </div>
+            {/* Separador entre filtros Estado y Stock */}
+            <span aria-hidden className="h-5 w-px bg-zinc-900 mx-2" />
             <div className="flex items-center gap-2">
               <span className="text-xs text-zinc-500 font-medium uppercase tracking-wide">Stock</span>
               <div className="flex gap-1">
