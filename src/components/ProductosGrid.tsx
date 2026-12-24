@@ -7,7 +7,7 @@ import Badge from '@/components/Badge'
 import { createClient } from '@/lib/supabase/client'
 import {
   Plus, ImageOff, Search, X, SlidersHorizontal, LayoutGrid, List, Trash2, CheckSquare, Square,
-  ArrowUpDown, GripVertical, MoveVertical, ArrowUpToLine, ArrowDownToLine, Loader2, Check, Eye, EyeOff,
+  ArrowUpDown, GripVertical, MoveVertical, ArrowUpToLine, ArrowDownToLine, Loader2, Check, Eye, EyeOff, Percent,
 } from 'lucide-react'
 import Select from '@/components/Select'
 
@@ -64,6 +64,15 @@ async function deleteProduct(supabase: ReturnType<typeof createClient>, id: stri
   await supabase.from('products').delete().eq('id', id)
 }
 
+interface PricePreview {
+  log_id?: string
+  product_count: number
+  rule_count: number
+  sample: { name: string; type: string; old_price: number; new_price: number }[]
+}
+
+const fmtARS = (n: number) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n)
+
 export default function ProductosGrid({ products, categories, ignoreStock = false }: ProductosGridProps) {
   const router = useRouter()
   const supabase = createClient()
@@ -87,6 +96,17 @@ export default function ProductosGrid({ products, categories, ignoreStock = fals
   const [confirmBulkActive, setConfirmBulkActive] = useState<boolean | null>(null)
   const [togglingActive, setTogglingActive] = useState(false)
   const [bulkError, setBulkError] = useState('')
+  // Ajuste masivo de precios por porcentaje. Se aplica a los seleccionados o,
+  // si no hay selección, a todos los productos que se ven con los filtros actuales.
+  const [priceOpen, setPriceOpen] = useState(false)
+  const [pricePercent, setPricePercent] = useState('')
+  const [priceRetail, setPriceRetail] = useState(true)
+  const [priceWholesale, setPriceWholesale] = useState(true)
+  const [priceRound, setPriceRound] = useState(100)
+  const [pricePreview, setPricePreview] = useState<PricePreview | null>(null)
+  const [priceDone, setPriceDone] = useState<PricePreview | null>(null)
+  const [priceBusy, setPriceBusy] = useState(false)
+  const [priceError, setPriceError] = useState('')
 
   // ── Editar orden (drag & drop, estilo springboard de iOS) ──────────────────
   // Modo aparte: mientras está activo se ignoran búsqueda/filtros/orden y se
@@ -292,6 +312,51 @@ export default function ProductosGrid({ products, categories, ignoreStock = fals
     setTogglingActive(false)
   }
 
+  const priceTargetIds = selected.size > 0 ? Array.from(selected) : filtered.map(p => p.id)
+
+  function openPriceModal() {
+    setPricePercent(''); setPricePreview(null); setPriceDone(null); setPriceError('')
+    setPriceOpen(true)
+  }
+
+  async function callAdjust(dryRun: boolean) {
+    const percent = Number(pricePercent.replace(',', '.'))
+    const types = [priceRetail && 'retail', priceWholesale && 'wholesale'].filter(Boolean)
+    setPriceBusy(true); setPriceError('')
+    try {
+      const res = await fetch('/api/productos/ajustar-precios', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ productIds: priceTargetIds, percent, types, roundTo: priceRound, dryRun }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data?.error ?? 'No se pudo calcular')
+      if (dryRun) setPricePreview(data)
+      else { setPriceDone(data); setPricePreview(null); router.refresh() }
+    } catch (e: any) {
+      setPriceError(e?.message ?? 'Error inesperado')
+    }
+    setPriceBusy(false)
+  }
+
+  async function undoAdjust() {
+    if (!priceDone?.log_id) return
+    setPriceBusy(true); setPriceError('')
+    try {
+      const res = await fetch('/api/productos/ajustar-precios/deshacer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ logId: priceDone.log_id }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data?.error ?? 'No se pudo deshacer')
+      setPriceDone(null); setPriceOpen(false); router.refresh()
+    } catch (e: any) {
+      setPriceError(e?.message ?? 'Error inesperado')
+    }
+    setPriceBusy(false)
+  }
+
   // Atajo: selecciona todos los productos que hoy se ven filtrados (p. ej. toda
   // la categoría "Verano") para después habilitarlos/inhabilitarlos con un click.
   const selectedActiveCount = useMemo(
@@ -385,6 +450,16 @@ export default function ProductosGrid({ products, categories, ignoreStock = fals
           >
             <ArrowUpDown size={15} />
             Editar orden
+          </button>
+
+          <button
+            onClick={openPriceModal}
+            disabled={priceTargetIds.length === 0}
+            className="flex items-center gap-1.5 px-3 py-2 text-sm border border-zinc-200 text-zinc-600 rounded-lg hover:border-zinc-400 transition-colors disabled:opacity-50"
+            title="Subir o bajar precios por porcentaje a los productos seleccionados o filtrados"
+          >
+            <Percent size={15} />
+            Ajustar precios
           </button>
 
           <span className="text-sm text-zinc-400 ml-auto">{filtered.length} productos</span>
@@ -541,6 +616,107 @@ export default function ProductosGrid({ products, categories, ignoreStock = fals
               </button>
               <button onClick={() => { setConfirmBulkActive(null); setBulkError('') }} className="flex-1 btn-secondary justify-center">Cancelar</button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Ajuste masivo de precios */}
+      {priceOpen && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl border border-zinc-200 p-6 max-w-md w-full mx-4 shadow-xl">
+            <h2 className="text-base font-semibold text-zinc-900 mb-1">Ajustar precios</h2>
+            <p className="text-sm text-zinc-500 mb-5">
+              Se aplica a {priceTargetIds.length} producto{priceTargetIds.length === 1 ? '' : 's'}
+              {selected.size > 0 ? ' seleccionados' : ' (los que se ven con los filtros actuales)'}.
+            </p>
+
+            {priceDone ? (
+              <>
+                <p className="text-sm text-zinc-700 mb-5">
+                  Listo: se actualizaron {priceDone.rule_count} precios de {priceDone.product_count} productos.
+                </p>
+                {priceError && <p className="text-sm text-red-500 mb-3">{priceError}</p>}
+                <div className="flex gap-3">
+                  <button onClick={() => setPriceOpen(false)} className="flex-1 py-2 px-4 bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-medium rounded-lg transition-colors">Cerrar</button>
+                  <button onClick={undoAdjust} disabled={priceBusy} className="flex-1 btn-secondary justify-center disabled:opacity-60">
+                    {priceBusy ? 'Deshaciendo...' : 'Deshacer este ajuste'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="space-y-4 mb-5">
+                  <div>
+                    <label className="block text-xs text-zinc-500 font-medium uppercase tracking-wide mb-1.5">Porcentaje</label>
+                    <div className="relative w-40">
+                      <input
+                        type="text" inputMode="decimal" value={pricePercent}
+                        onChange={e => { setPricePercent(e.target.value); setPricePreview(null) }}
+                        placeholder="Ej: 10 o -5"
+                        className="w-full pr-8 pl-3 py-2 text-sm border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-400"
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-zinc-400">%</span>
+                    </div>
+                    <p className="text-xs text-zinc-400 mt-1">Usá un número negativo para bajar precios.</p>
+                  </div>
+
+                  <div>
+                    <span className="block text-xs text-zinc-500 font-medium uppercase tracking-wide mb-1.5">Precios a ajustar</span>
+                    <div className="flex gap-4 text-sm text-zinc-700">
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" checked={priceRetail} onChange={e => { setPriceRetail(e.target.checked); setPricePreview(null) }} />
+                        Minorista
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" checked={priceWholesale} onChange={e => { setPriceWholesale(e.target.checked); setPricePreview(null) }} />
+                        Mayorista
+                      </label>
+                    </div>
+                    <p className="text-xs text-zinc-400 mt-1">El precio de oferta (&quot;antes&quot;) se ajusta en el mismo porcentaje.</p>
+                  </div>
+
+                  <div>
+                    <span className="block text-xs text-zinc-500 font-medium uppercase tracking-wide mb-1.5">Redondeo</span>
+                    <Select value={String(priceRound)} onChange={e => { setPriceRound(Number(e.target.value)); setPricePreview(null) }}>
+                      <option value="1">Sin redondeo</option>
+                      <option value="10">A la decena ($10)</option>
+                      <option value="100">A la centena ($100)</option>
+                      <option value="1000">Al millar ($1.000)</option>
+                    </Select>
+                  </div>
+                </div>
+
+                {pricePreview && (
+                  <div className="mb-5 rounded-lg border border-zinc-200 bg-zinc-50 p-3">
+                    <p className="text-sm text-zinc-700 mb-2">
+                      Van a cambiar <strong>{pricePreview.rule_count}</strong> precios de <strong>{pricePreview.product_count}</strong> productos. Ejemplos:
+                    </p>
+                    <ul className="space-y-1">
+                      {pricePreview.sample.map((x, i) => (
+                        <li key={i} className="text-xs text-zinc-600 flex justify-between gap-3">
+                          <span className="truncate">{x.name} <span className="text-zinc-400">({x.type === 'wholesale' ? 'mayorista' : 'minorista'})</span></span>
+                          <span className="whitespace-nowrap">{fmtARS(Number(x.old_price))} → <strong>{fmtARS(Number(x.new_price))}</strong></span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {priceError && <p className="text-sm text-red-500 mb-3">{priceError}</p>}
+                <div className="flex gap-3">
+                  {pricePreview ? (
+                    <button onClick={() => callAdjust(false)} disabled={priceBusy || pricePreview.rule_count === 0} className="flex-1 py-2 px-4 bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-medium rounded-lg disabled:opacity-60 transition-colors">
+                      {priceBusy ? 'Aplicando...' : 'Aplicar ajuste'}
+                    </button>
+                  ) : (
+                    <button onClick={() => callAdjust(true)} disabled={priceBusy || !pricePercent.trim() || (!priceRetail && !priceWholesale)} className="flex-1 py-2 px-4 bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-medium rounded-lg disabled:opacity-60 transition-colors">
+                      {priceBusy ? 'Calculando...' : 'Ver resumen'}
+                    </button>
+                  )}
+                  <button onClick={() => setPriceOpen(false)} className="flex-1 btn-secondary justify-center">Cancelar</button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
