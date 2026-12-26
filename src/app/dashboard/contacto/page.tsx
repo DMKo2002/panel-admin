@@ -49,6 +49,7 @@ export default function ContactoPage() {
   const [tiktok, setTiktok] = useState('')
   const [storeAddress, setStoreAddress] = useState('')
   const [pickupAddress, setPickupAddress] = useState('')
+  const [contactHours, setContactHours] = useState('')
   const [branches, setBranches] = useState<{ name: string; address: string; phone?: string }[]>([])
   const [metaPixelId, setMetaPixelId] = useState('')
   const [googleAdsId, setGoogleAdsId] = useState('')
@@ -71,7 +72,7 @@ export default function ContactoPage() {
       // datos en silencio. Ver CLAUDE.md, sección de permisos de store_config.
       const { data, error } = await supabase
         .from('store_config')
-        .select('id, whatsapp_number, contact_email, instagram_url, facebook_url, tiktok_url, store_address, pickup_address, branches, meta_pixel_id, google_ads_id, tiktok_pixel_id')
+        .select('id, whatsapp_number, contact_email, instagram_url, facebook_url, tiktok_url, store_address, pickup_address, contact_hours, branches, meta_pixel_id, google_ads_id, tiktok_pixel_id')
         .eq('tenant_id', userRow.tenant_id)
         .single()
       if (error) {
@@ -88,6 +89,7 @@ export default function ContactoPage() {
         setTiktok((data as any).tiktok_url ?? '')
         setStoreAddress((data as any).store_address ?? '')
         setPickupAddress((data as any).pickup_address ?? '')
+        setContactHours((data as any).contact_hours ?? '')
         const rawBranches = (data as any).branches
         setBranches(Array.isArray(rawBranches) ? rawBranches : [])
         setMetaPixelId((data as any).meta_pixel_id ?? '')
@@ -131,6 +133,7 @@ export default function ContactoPage() {
       tiktok_url:      tiktok.trim()       || null,
       store_address:   storeAddress.trim()  || null,
       pickup_address:  pickupAddress.trim() || null,
+      contact_hours:   contactHours.trim()  || null,
       branches: cleanBranches,
       meta_pixel_id:   metaTrim   || null,
       google_ads_id:   adsTrim    || null,
@@ -198,6 +201,11 @@ export default function ContactoPage() {
             <div>
               <label className="block text-xs font-medium text-zinc-600 mb-1">Dirección de despacho (aparece en PDFs)</label>
               <input className="input text-sm" value={storeAddress} onChange={e => setStoreAddress(e.target.value)} placeholder="Av. Corrientes 1234, CABA" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-zinc-600 mb-1">Horario de atención</label>
+              <textarea className="input text-sm resize-y" rows={3} value={contactHours} onChange={e => setContactHours(e.target.value)} placeholder={'Lunes a Viernes de 10 a 18 hs\nSábados de 10 a 13 hs'} />
+              <p className="text-xs text-zinc-400 mt-1">Texto libre: se respetan los renglones tal como los escribís. Aparece en la página de Contacto. Si lo dejás vacío se muestra &quot;Lunes a Viernes de 10 a 18 hs&quot;.</p>
             </div>
           </div>
         </div>
