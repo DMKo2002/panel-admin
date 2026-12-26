@@ -43,6 +43,7 @@ export default function ContactoPage() {
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null)
 
   const [whatsapp, setWhatsapp] = useState('')
+  const [whatsapp2, setWhatsapp2] = useState('')
   const [contactEmail, setContactEmail] = useState('')
   const [instagram, setInstagram] = useState('')
   const [facebook, setFacebook] = useState('')
@@ -72,7 +73,7 @@ export default function ContactoPage() {
       // datos en silencio. Ver CLAUDE.md, sección de permisos de store_config.
       const { data, error } = await supabase
         .from('store_config')
-        .select('id, whatsapp_number, contact_email, instagram_url, facebook_url, tiktok_url, store_address, pickup_address, contact_hours, branches, meta_pixel_id, google_ads_id, tiktok_pixel_id')
+        .select('id, whatsapp_number, whatsapp_number_2, contact_email, instagram_url, facebook_url, tiktok_url, store_address, pickup_address, contact_hours, branches, meta_pixel_id, google_ads_id, tiktok_pixel_id')
         .eq('tenant_id', userRow.tenant_id)
         .single()
       if (error) {
@@ -83,6 +84,7 @@ export default function ContactoPage() {
       if (data) {
         setConfigId(data.id)
         setWhatsapp((data as any).whatsapp_number ?? '')
+        setWhatsapp2((data as any).whatsapp_number_2 ?? '')
         setContactEmail((data as any).contact_email ?? '')
         setInstagram((data as any).instagram_url ?? '')
         setFacebook((data as any).facebook_url ?? '')
@@ -127,6 +129,7 @@ export default function ContactoPage() {
       .filter((b) => b.name || b.address || b.phone)
     const { error } = await supabase.from('store_config').update({
       whatsapp_number: whatsapp.trim()     || null,
+      whatsapp_number_2: whatsapp2.trim()  || null,
       contact_email:   contactEmail.trim() || null,
       instagram_url:   instagram.trim()    || null,
       facebook_url:    facebook.trim()     || null,
@@ -175,6 +178,11 @@ export default function ContactoPage() {
               <label className="block text-xs font-medium text-zinc-600 mb-1">WhatsApp</label>
               <input className="input text-sm" value={whatsapp} onChange={e => setWhatsapp(e.target.value)} placeholder="5491112345678 (sin + ni espacios)" />
               <p className="text-xs text-zinc-400 mt-1">También es el número al que llegan los avisos de WhatsApp — configurables en Notificaciones.</p>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-zinc-600 mb-1">WhatsApp 2 (opcional)</label>
+              <input className="input text-sm" value={whatsapp2} onChange={e => setWhatsapp2(e.target.value)} placeholder="5491112345678 (sin + ni espacios)" />
+              <p className="text-xs text-zinc-400 mt-1">Segundo teléfono del local. Aparece en la página de Contacto, debajo del primero.</p>
             </div>
             <div>
               <label className="block text-xs font-medium text-zinc-600 mb-1">Email</label>
